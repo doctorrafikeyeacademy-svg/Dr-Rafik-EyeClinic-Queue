@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clinic Queue</title>
+<style>
+:root{--bg:#f4f7f6;--card:#fff;--ink:#14231d;--mut:#5d6e66;--pri:#0f766e;--ok:#15803d;--bd:#dce5e1;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1714;--card:#16231f;--ink:#e8f1ed;--mut:#9bb0a7;--pri:#2dd4bf;--ok:#4ade80;--bd:#263a34;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;min-height:100%}
+main{max-width:480px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:20px;margin-bottom:14px;text-align:center}
+.big{font-size:64px;font-weight:700;line-height:1.1;color:var(--pri)}
+.mut{color:var(--mut);font-size:14px}
+input{width:100%;padding:14px;font-size:18px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--ink);margin:10px 0}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 18px;background:var(--pri);color:#fff;width:100%;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#06201b}}
+button.sec{background:transparent;color:var(--mut);border:1px solid var(--bd);margin-top:10px}
+button.sm{width:auto;padding:6px 12px;font-size:14px}
+.turn{border:2px solid var(--ok)}.turn h2{color:var(--ok);font-size:28px;margin:4px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd);text-align:start}
+.row:last-child{border:0}.tag{font-size:12px;color:var(--mut)}
+#lang{width:auto;background:transparent;color:var(--mut);border:1px solid var(--bd);padding:6px 12px}
+</style></head><body><main>
+<header><h1 id="ttl"></h1><button id="lang">AR</button></header>
+<div id="app"></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ====== 1) PASTE YOUR FIREBASE SETTINGS HERE ====== */
+const firebaseConfig = {
+  apiKey: "AIzaSyAGp_co3msUbV7PTW-TCJWqm8MbpgMie5M",
+  authDomain: "drrafikclinic-101a9.firebaseapp.com",
+  projectId: "drrafikclinic-101a9",
+  appId: "1:819672796720:web:5575604bfeafa33826e7f5"
+};
+/* ====== 2) CHOOSE A SECRET PIN FOR THE CLINIC PANEL ====== */
+const STAFF_PIN = "1234";
+/* Staff open:  your-link/#staff  and type the PIN */
+/* ================================================== */
+
+const T={en:{title:"Clinic Queue",name:"Your name",join:"Join the queue",loading:"Loading…",nodb:"The queue is unavailable right now. Please ask at the clinic.",setup:"Setup not finished: paste your Firebase settings into the file.",ahead:"Patients before you",wait:"Please wait. We will tell you when to enter. Keep this page open.",turn:"It’s your turn",enter:"Please enter now",entering:"I’m entering",inside:"You are inside",fin:"I’m finished",thanks:"Thank you. Get well soon!",leave:"Leave the queue",in:"In the clinic",waiting:"Waiting",staff:"Clinic panel",finish:"Finish",remove:"Remove",clear:"Clear finished",empty:"Queue is empty",pin:"Staff PIN",st:{waiting:"waiting",inside:"inside"}},
+ar:{title:"طابور العيادة",name:"اسمك",join:"انضم إلى الطابور",loading:"جارٍ التحميل…",nodb:"الطابور غير متاح الآن. من فضلك اسأل في العيادة.",setup:"لم يكتمل الإعداد: الصق إعدادات Firebase في الملف.",ahead:"عدد المرضى قبلك",wait:"من فضلك انتظر. سننبهك عندما يحين دورك. أبقِ هذه الصفحة مفتوحة.",turn:"حان دورك",enter:"تفضّل بالدخول الآن",entering:"أنا داخل الآن",inside:"أنت بالداخل",fin:"انتهيت",thanks:"شكرًا لك. سلامتك!",leave:"إلغاء الانتظار",in:"داخل العيادة",waiting:"في الانتظار",staff:"لوحة العيادة",finish:"إنهاء",remove:"حذف",clear:"مسح المنتهية",empty:"الطابور فارغ",pin:"الرقم السري للعيادة",st:{waiting:"ينتظر",inside:"بالداخل"}}};
+let lang=(navigator.language||"").startsWith("ar")?"ar":"en",col=null,items=[],staff=false,myId=null,state="loading",prevTurn=false;
+try{myId=localStorage.getItem("qid")}catch(e){}
+const t=k=>T[lang][k],$=s=>document.querySelector(s),app=$("#app");
+function h(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function btn(txt,fn,cls){const b=h("button",cls,txt);b.onclick=fn;return b}
+async function join(n){const id="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);try{await col.doc(id).set({name:n,ts:Date.now(),status:"waiting"});myId=id;try{localStorage.setItem("qid",id)}catch(e){}}catch(e){state="nodb"}render()}
+const setSt=(id,s)=>col.doc(id).update({status:s}).catch(()=>{});
+function alertTurn(){try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.5)}catch(e){}}
+function render(){
+  $("#ttl").textContent="🏥 "+t("title");document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";$("#lang").textContent=lang==="ar"?"EN":"AR";
+  app.replaceChildren();
+  if(state==="loading"){app.append(h("div","card mut",t("loading")));return}
+  if(state==="setup"){app.append(h("div","card",t("setup")));return}
+  if(state==="nodb"){app.append(h("div","card",t("nodb")));return}
+  const now=Date.now(),act=items.filter(i=>i.ts>now-16*36e5);
+  const wait=act.filter(i=>i.status==="waiting").sort((a,b)=>a.ts-b.ts),inside=act.find(i=>i.status==="inside"),me=act.find(i=>i.id===myId);
+  const turn=!!me&&me.status==="waiting"&&wait[0].id===me.id&&!inside;
+  if(turn&&!prevTurn){alertTurn();document.title="🔔 "+t("turn")}if(!turn)document.title=t("title");prevTurn=turn;
+  if(!me||me.status==="done"||me.status==="left"){
+    if(me)app.append(h("div","card",t("thanks")));
+    const c=h("div","card"),inp=h("input");inp.placeholder=t("name");inp.maxLength=40;
+    c.append(inp,btn(t("join"),()=>{const n=inp.value.trim();if(n)join(n)}));app.append(c);
+    app.append(h("div","card mut",t("in")+": "+(inside?1:0)+"  ·  "+t("waiting")+": "+wait.length));
+  }else if(turn){
+    const c=h("div","card turn");c.append(h("h2",null,"🔔 "+t("turn")),h("div",null,t("enter")),btn(t("entering"),()=>setSt(me.id,"inside")));app.append(c);
+  }else if(me.status==="inside"){
+    const c=h("div","card turn");c.append(h("h2",null,t("inside")),btn(t("fin"),()=>setSt(me.id,"done")));app.append(c);
+  }else{
+    const ahead=wait.findIndex(i=>i.id===me.id)+(inside?1:0),c=h("div","card");
+    c.append(h("div","mut",t("ahead")),h("div","big",String(ahead)),h("div","mut",t("wait")),btn(t("leave"),()=>setSt(me.id,"left"),"sec"));app.append(c);
+  }
+  if(staff){
+    const c=h("div","card");c.append(h("b",null,t("staff")));
+    const list=[...(inside?[inside]:[]),...wait];
+    if(!list.length)c.append(h("div","mut",t("empty")));
+    list.forEach((i,n)=>{const r=h("div","row"),l=h("div");l.append(h("div",null,(i.status==="inside"?"▶ ":(n+(inside?0:1))+". ")+i.name),h("div","tag",t("st")[i.status]));r.append(l,btn(i.status==="inside"?t("finish"):t("remove"),()=>setSt(i.id,i.status==="inside"?"done":"left"),"sm"));c.append(r)});
+    c.append(btn(t("clear"),()=>items.filter(i=>i.status==="done"||i.status==="left"||i.ts<=now-16*36e5).forEach(i=>col.doc(i.id).delete().catch(()=>{})),"sec"));
+    app.append(c);
+  }
+}
+$("#lang").onclick=()=>{lang=lang==="ar"?"en":"ar";render()};
+render();
+(function(){
+  if(location.hash==="#staff"){const p=prompt(t("pin"));staff=(p===STAFF_PIN)}
+  if(!window.firebase||!firebaseConfig.apiKey){state=window.firebase?"setup":"nodb";render();return}
+  try{
+    firebase.initializeApp(firebaseConfig);col=firebase.firestore().collection("queue");
+    col.onSnapshot(s=>{items=s.docs.map(d=>({id:d.id,...d.data()}));state="ready";render()},()=>{state="nodb";render()});
+  }catch(e){state="nodb";render()}
+})();
+</script></body></html>
